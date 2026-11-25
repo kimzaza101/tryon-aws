@@ -90,8 +90,10 @@
 
     async function loadItems() {
       const grid = $('itemGrid');
+      grid.setAttribute('aria-busy', 'true');
+      grid.innerHTML = skeletonCards();
       try {
-        const items = await (await fetch('/api/items')).json();
+        const items = await fetchItems();
         grid.innerHTML = items.length ? items.map((item) => `
           <a class="item-card" href="/tryon.html?itemId=${encodeURIComponent(item.id)}">
             <img src="${esc(item.imageUrl)}" alt="${esc(item.name)}" loading="lazy">
@@ -101,7 +103,7 @@
             </div>
           </a>`).join('') : '<p class="empty">ยังไม่มีชุด เพิ่มชุดแรกได้จากฟอร์มด้านบน</p>';
       } catch {
-        grid.innerHTML = '<p class="empty">โหลดรายการชุดไม่สำเร็จ ลองรีเฟรชหน้านี้</p>';
+        renderLoadError(grid, loadItems);
       } finally {
         grid.removeAttribute('aria-busy');
       }

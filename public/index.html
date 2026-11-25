@@ -67,9 +67,10 @@
   <script>
     async function loadItems() {
       const grid = document.getElementById('itemGrid');
+      grid.setAttribute('aria-busy', 'true');
+      grid.innerHTML = skeletonCards();
       try {
-        const res = await fetch('/api/items');
-        const items = await res.json();
+        const items = await fetchItems();
         if (!items.length) { grid.innerHTML = '<p class="empty">ยังไม่มีชุดในร้าน</p>'; return; }
         grid.innerHTML = items.map(item => `
           <a href="/tryon.html?itemId=${encodeURIComponent(item.id)}" class="item-card">
@@ -80,7 +81,7 @@
             </div>
           </a>`).join('');
       } catch (e) {
-        grid.innerHTML = '<p class="empty">โหลดรายการชุดไม่สำเร็จ ลองรีเฟรชหน้านี้</p>';
+        renderLoadError(grid, loadItems);
       } finally {
         grid.removeAttribute('aria-busy');
       }

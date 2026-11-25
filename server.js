@@ -26,6 +26,27 @@ function getExt(file) {
   return MIME_EXT[file.mimetype] || 'bin';
 }
 
+// heartbeat older than this = the home worker is off (it writes every 30 s)
+const WORKER_OFFLINE_MS = 90 * 1000;
+
+// ── live info: queue position + worker heartbeat (optional, never fails the request) ──
+async function liveInfo(job) {
+  const info = {};
+  let worker;
+  try {
+    worker = await store.getWorkerStatus();
+    info.workerOnline = worker ? Date.now() - worker.updatedAt <= WORKER_OFFLINE_MS : null;
+  } catch { /* leave the field out */ }
+  if (job.status === 'pending') {
+    try {
+      // a busy worker holds one job that is no longer in the queue
+      const busy = worker && worker.busy && info.workerOnline ? 1 : 0;
+      info.queuePosition = (await store.getQueuePosition(job)) + busy;
+    } catch { /* leave the field out */ }
+  }
+  return info;
+}
+
 // serve frontend
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -100,7 +121,7 @@ app.post(
       if (!personFile && req.body.baseJobId) {
         baseJob = await store.getJob(req.body.baseJobId);
         if (!baseJob || baseJob.status !== 'done' || !baseJob.resultKey) {
-          return res.status(400).json({ error: 'ไม่พบลุคก่อนหน้าแล้ว กรุณาอัปโหลดรูปคนใหม่' });
+          return res.status(400).json({ error: 'ไม่พบลุคก่อนหน้าแล้ว กรุณาอัปโหลดรูปคนใหม่', errorCode: 'base_expired' });
         }
       } else if (!personFile) {
         return res.status(400).json({ error: 'กรุณาอัปโหลดรูปคน' });
@@ -169,12 +190,26 @@ app.get('/api/tryon/:id', async (req, res) => {
     if (!job) {
       return res.status(404).json({ error: 'ไม่พบงานที่ค้นหา' });
     }
-    const response = { id: job.id, status: job.status, category: job.category };
+    const response = { id: job.id, status: job.status, category: job.category, createdAt: job.createdAt };
+    if (job.startedAt) response.startedAt = job.startedAt;
+    if (job.status === 'processing' && job.progress) {
+      const p = job.progress;
+      response.progress = {
+        stage: p.stage,
+        step: p.step ?? null,
+        total: p.total ?? null,
+        ageMs: Math.max(0, Date.now() - (p.updatedAt || Date.now())),
+      };
+    }
+    if (job.status === 'pending' || job.status === 'processing') {
+      Object.assign(response, await liveInfo(job));
+    }
     if (job.status === 'done' && job.resultKey) {
       response.resultUrl = await store.imageUrl(job.resultKey);
     }
     if (job.status === 'failed' && job.error) {
       response.error = job.error;
+      if (job.errorCode) response.errorCode = job.errorCode;
     }
     // AI stylist advice arrives after the image: pending | done | failed
     if (job.status === 'done') {
@@ -182,6 +217,18 @@ app.get('/api/tryon/:id', async (req, res) => {
       if (job.advice) response.advice = job.advice;
     }
     res.json(response);
+  } catch {
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์' });
+  }
+});
+
+// ── POST /api/tryon/:id/cancel ──────────────────────────────────
+app.post('/api/tryon/:id/cancel', async (req, res) => {
+  try {
+    const r = await store.cancelJob(req.params.id);
+    if (!r) return res.status(404).json({ error: 'ไม่พบงานที่ค้นหา' });
+    if (r.outcome === 'finished') return res.status(409).json({ error: 'งานนี้เสร็จแล้ว ยกเลิกไม่ได้' });
+    res.json({ id: r.job.id, status: 'cancelled' });
   } catch {
     res.status(500).json({ error: 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์' });
   }

@@ -121,6 +121,35 @@ async function getOldestPendingJob() {
   return pending[0] || null;
 }
 
+// ── live progress: queue position, heartbeat, cancel ───────────
+const WORKER_FILE = path.join(DATA_DIR, 'worker.json');
+
+async function getQueuePosition(job) {
+  return readJson(JOBS_FILE).filter((j) => j.status === 'pending' && j.createdAt < job.createdAt).length;
+}
+
+// heartbeat written by mockWorker; no file = never seen a worker (null)
+async function getWorkerStatus() {
+  try {
+    return JSON.parse(fs.readFileSync(WORKER_FILE, 'utf-8'));
+  } catch {
+    return null;
+  }
+}
+
+async function saveWorkerStatus(status) {
+  writeJson(WORKER_FILE, status);
+}
+
+async function cancelJob(id) {
+  const job = await getJob(id);
+  if (!job) return null;
+  if (job.status === 'cancelled') return { job, outcome: 'already' };
+  if (job.status === 'done' || job.status === 'failed') return { job, outcome: 'finished' };
+  const updated = await updateJob(id, { status: 'cancelled', cancelledAt: Date.now() });
+  return { job: updated, outcome: 'cancelled' };
+}
+
 module.exports = {
   saveImage,
   imagePath,
@@ -132,4 +161,8 @@ module.exports = {
   getJob,
   updateJob,
   getOldestPendingJob,
+  getQueuePosition,
+  getWorkerStatus,
+  saveWorkerStatus,
+  cancelJob,
 };

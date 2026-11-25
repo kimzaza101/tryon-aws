@@ -14,6 +14,7 @@ const {
   PutObjectCommand,
   GetObjectCommand,
   ListObjectsV2Command,
+  DeleteObjectCommand,
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
@@ -193,6 +194,57 @@ async function getOldestPendingJob() {
   return null;
 }
 
+// ── live cache: queue/ listing + heartbeat, shared by every poll (decision 4: 5 s) ──
+const LIVE_CACHE_MS = 5000;
+const queueCache = { at: 0, promise: null };
+const workerCache = { at: 0, promise: null };
+
+function cached(cache, load) {
+  if (!cache.promise || Date.now() - cache.at > LIVE_CACHE_MS) {
+    cache.at = Date.now();
+    // keep the promise so concurrent polls share one S3 call; errors are not cached
+    cache.promise = load().catch((err) => { cache.promise = null; throw err; });
+  }
+  return cache.promise;
+}
+
+function markerKey(job) {
+  return `queue/${String(job.createdAt).padStart(15, '0')}-${job.id}`;
+}
+
+async function getQueuePosition(job) {
+  const own = markerKey(job);
+  const keys = await cached(queueCache, () => listKeys('queue/'));
+  return keys.filter((k) => k < own).length;
+}
+
+async function getWorkerStatus() {
+  return cached(workerCache, () => getJson('status/worker.json'));
+}
+
+// the Python worker writes the heartbeat itself; here only to keep the interface equal to local.js
+async function saveWorkerStatus(status) {
+  await putJson('status/worker.json', status);
+}
+
+async function cancelJob(id) {
+  const job = await getJob(id);
+  if (!job) return null;
+  if (job.status === 'cancelled') return { job, outcome: 'already' };
+  if (job.status === 'done' || job.status === 'failed') return { job, outcome: 'finished' };
+  const updated = await updateJob(id, { status: 'cancelled', cancelledAt: Date.now() });
+  if (job.status === 'pending') {
+    try {
+      await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: markerKey(job) }));
+    } catch (err) {
+      // still cancelled: the worker skips cancelled jobs and removes the marker itself
+      console.error('cancel: marker delete failed:', err.name);
+    }
+    queueCache.promise = null;
+  }
+  return { job: updated, outcome: 'cancelled' };
+}
+
 module.exports = {
   saveImage,
   imagePath,
@@ -204,4 +256,8 @@ module.exports = {
   getJob,
   updateJob,
   getOldestPendingJob,
+  getQueuePosition,
+  getWorkerStatus,
+  saveWorkerStatus,
+  cancelJob,
 };

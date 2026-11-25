@@ -26,8 +26,8 @@ node server.js
 
 ## โหมดการทำงาน
 
-- **local** (ปัจจุบัน): เก็บไฟล์ใน `data/` และจำลอง AI ด้วย mockWorker
-- **aws**: S3 + SQS + DynamoDB (ดูรายละเอียดด้านล่าง)
+- **local**: เก็บไฟล์ใน `data/` และจำลอง AI ด้วย mockWorker (ใช้พัฒนาและรัน test)
+- **aws**: ทุกอย่างอยู่ใน S3 bucket เดียว + worker GPU ที่บ้าน (ดูรายละเอียดด้านล่าง)
 
 ## โหมด AWS
 
@@ -36,17 +36,23 @@ node server.js
 | ตัวแปร | ค่าเริ่มต้น | คำอธิบาย |
 |--------|-----------|----------|
 | `AWS_REGION` | `us-east-1` | ภูมิภาคของบริการ AWS |
-| `BUCKET` | — | ชื่อ S3 bucket สำหรับเก็บรูปภาพ (จำเป็น) |
-| `QUEUE_URL` | — | URL ของ SQS queue สำหรับคิวงาน try-on (จำเป็น) |
-| `ITEMS_TABLE` | — | ชื่อ DynamoDB table สำหรับสินค้า (จำเป็น) |
-| `JOBS_TABLE` | — | ชื่อ DynamoDB table สำหรับงาน try-on (จำเป็น) |
+| `BUCKET` | — | ชื่อ S3 bucket (จำเป็น ถ้าไม่มี โมดูลจะโยนข้อผิดพลาดตอนโหลด) |
 
-ถ้าขาด `BUCKET` / `QUEUE_URL` / `ITEMS_TABLE` / `JOBS_TABLE` โมดูลจะโยนข้อผิดพลาดตอนโหลดทันที
-เครดิตเชื่อมาจาก default provider chain ของ SDK (เช่น instance role บน EC2 หรือ `AWS_PROFILE`) ไม่ต้องตั้งค่าคีย์ในโค้ด
+เครดิตมาจาก default provider chain ของ SDK (instance role บน EC2 หรือ `AWS_PROFILE`) ไม่มีคีย์ในโค้ด
 
-- **DynamoDB tables**: ใช้ partition key `id` (string)
-- **TTL**: งานใน `JOBS_TABLE` ตั้ง `expiresAt` เป็น epoch วินาที `now + 86400`
-- **Seed**: ครั้งแรกที่ `listItems()` พบตารางว่าง จะเพิ่มสินค้าตัวอย่าง 4 ชิ้นเดียวกับโหมด local (ทำครั้งเดียวต่อ process)
+โครงสร้างใน bucket (AWS Academy สร้าง SQS/DynamoDB/IAM ไม่ได้ จึงใช้ S3 แทนทั้งหมด):
+
+| prefix | เก็บอะไร | อายุ |
+|--------|---------|------|
+| `item/` | รูปสินค้าในร้าน | ถาวร |
+| `person/` `garment/` `result/` | รูปลูกค้า รูปชุดที่อัป และผลลัพธ์ | 1 วัน |
+| `catalog/items/<id>.json` | ข้อมูลสินค้า | ถาวร |
+| `jobs/<id>.json` | สถานะงานลองชุด (เว็บเขียนตอนสร้าง worker เขียนต่อ) | 1 วัน |
+| `queue/<ms>-<id>` | ไฟล์ว่างบอกว่ามีงานรอ worker หยิบอันเก่าสุดก่อน | 1 วัน |
+
+- รูปเปิดผ่าน presigned URL อายุ 1 ชั่วโมง bucket ไม่เปิด public
+- S3 ไม่มีการจองงานแบบ atomic จึงรัน worker ได้ **ตัวเดียว**
+- **Seed**: ครั้งแรกที่ `listItems()` เจอแคตตาล็อกว่าง จะเพิ่มสินค้าตัวอย่าง 8 ชิ้น (ทำครั้งเดียวต่อ process)
 
 ## ขึ้น AWS (AWS Academy)
 
