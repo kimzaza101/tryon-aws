@@ -2,9 +2,6 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: TryOn - one EC2 web server (Node.js on port 80) using LabInstanceProfile to reach the S3 bucket.
 
 Parameters:
-  Bucket:
-    Type: String
-    Default: tryon-images-837550402237
   AppKey:
     Type: String
     Default: deploy/app.zip
@@ -41,7 +38,7 @@ Resources:
           exec > /var/log/tryon-setup.log 2>&1
           dnf install -y nodejs22 unzip
           mkdir -p /opt/tryon
-          aws s3 cp s3://${Bucket}/${AppKey} /tmp/app.zip --region ${AWS::Region}
+          aws s3 cp s3://tryon-images-${AWS::AccountId}/${AppKey} /tmp/app.zip --region ${AWS::Region}
           unzip -o /tmp/app.zip -d /opt/tryon
           cd /opt/tryon && npm-22 ci --omit=dev || npm ci --omit=dev
           chown -R ec2-user:ec2-user /opt/tryon
@@ -53,7 +50,7 @@ Resources:
           [Service]
           User=ec2-user
           WorkingDirectory=/opt/tryon
-          Environment=STORE=aws BUCKET=${Bucket} AWS_REGION=${AWS::Region} PORT=80 NODE_ENV=production
+          Environment=STORE=aws BUCKET=tryon-images-${AWS::AccountId} AWS_REGION=${AWS::Region} PORT=80 NODE_ENV=production
           AmbientCapabilities=CAP_NET_BIND_SERVICE
           ExecStart=$NODE server.js
           Restart=always

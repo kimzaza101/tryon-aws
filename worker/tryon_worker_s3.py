@@ -15,7 +15,7 @@ shortcut: no atomic claim on S3, so run ONE worker only (see src/store/aws.js).
 
 Uses the AWS CLI instead of boto3 so nothing new is installed into the ComfyUI Python.
 Run (credentials from the AWS Academy profile; refresh with set-aws-creds.ps1 when they expire):
-    $env:AWS_PROFILE='kiro-lab-deploy'; $env:BUCKET='tryon-images-837550402237'
+    $env:AWS_PROFILE='kiro-lab-deploy'; $env:BUCKET='tryon-images-<account-id>'
     E:\\ComfyUI\\python_embeded\\python.exe -s worker\\tryon_worker_s3.py
 """
 import base64

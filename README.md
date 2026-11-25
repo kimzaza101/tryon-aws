@@ -59,15 +59,16 @@ node server.js
 ภาพรวม: เว็บบน EC2 → รูป/แคตตาล็อก/งาน อยู่ใน S3 bucket เดียว → worker บนคอมที่บ้าน (RTX 5060 Ti, FASHN VTON)
 ดึงงานจาก `queue/` ไปทำแล้วส่งผลกลับขึ้น S3 (lab นี้สร้าง SQS/DynamoDB/IAM ไม่ได้)
 
+0. ชื่อ bucket คือ `tryon-images-<account-id>` ดู account id ของตัวเองด้วย `aws sts get-caller-identity --query Account --output text`
 1. อัปเดต credentials (ทุกครั้งที่ lab หมดอายุ): ก๊อปบล็อก AWS CLI จาก AWS Details แล้ว
    `powershell -ExecutionPolicy Bypass -File E:\work-shop\set-aws-creds.ps1`
 2. Storage: `aws cloudformation deploy --stack-name tryon-infra --template-file deploy/infra.yaml --profile kiro-lab-deploy`
-3. แพ็กแอป (server.js, package*.json, src/, public/) เป็น zip แล้วอัปไป `s3://tryon-images-837550402237/deploy/app.zip`
+3. แพ็กแอป (server.js, package*.json, src/, public/) เป็น zip แล้วอัปไป `s3://tryon-images-<account-id>/deploy/app.zip`
 4. EC2: `aws cloudformation deploy --stack-name tryon-web --template-file deploy/compute.yaml --parameter-overrides SshCidr=<IP ของเรา>/32 --profile kiro-lab-deploy`
    แล้วดู URL ที่ Outputs `WebUrl` (เครื่องพร้อมใน ~1 นาที, log อยู่ที่ `/var/log/tryon-setup.log`)
 5. Worker ที่บ้าน (ต้องเปิดไว้ตอนโชว์):
    ```powershell
-   $env:AWS_PROFILE='kiro-lab-deploy'; $env:BUCKET='tryon-images-837550402237'
+   $env:AWS_PROFILE='kiro-lab-deploy'; $env:BUCKET='tryon-images-<account-id>'
    E:\ComfyUI\python_embeded\python.exe -s worker\tryon_worker_s3.py
    ```
    ถ้ารูปชุดเป็นแบบวางพื้น (ไม่มีคนใส่) ตั้ง `$env:GARMENT_PHOTO_TYPE='flat-lay'`
@@ -75,4 +76,4 @@ node server.js
    (เปลี่ยนได้ด้วย `$env:ADVICE_MODEL`) ถ้า Ollama ไม่ได้เปิด รูปลองชุดยังใช้ได้ แค่ไม่มีคำแนะนำ
    VRAM ที่ใช้รวมประมาณ 13 GB (FASHN + qwen3.5:9b)
 
-ลบทั้งหมด: ลบ stack `tryon-web` → ล้าง bucket (`aws s3 rm s3://tryon-images-837550402237 --recursive`) → ลบ stack `tryon-infra`
+ลบทั้งหมด: ลบ stack `tryon-web` → ล้าง bucket (`aws s3 rm s3://tryon-images-<account-id> --recursive`) → ลบ stack `tryon-infra`
