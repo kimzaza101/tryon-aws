@@ -189,8 +189,26 @@ def strings(v, n):
     return [str(x).strip() for x in (v if isinstance(v, list) else []) if str(x).strip()][:n]
 
 
+def worn_item_ids(job: dict) -> set:
+    """Shop items already in this look: this job's piece plus the pieces of the earlier looks it was layered on."""
+    ids = {job.get('itemId')}
+    base = job.get('baseJobId')
+    for _ in range(10):  # a look has a few layers at most; the cap stops a bad chain
+        if not base:
+            break
+        try:
+            prev = json.loads(s3_get(f'jobs/{base}.json'))
+        except RuntimeError:  # earlier job expired: suggest from what we know
+            break
+        ids.add(prev.get('itemId'))
+        base = prev.get('baseJobId')
+    ids.discard(None)
+    return ids
+
+
 def advise(result: Image.Image, job: dict) -> dict:
-    items = [i for i in catalog() if i.get('id') != job.get('itemId')]
+    worn = worn_item_ids(job)
+    items = [i for i in catalog() if i.get('id') not in worn]
     menu = '\n'.join(f'{n}. {i["name"]} ({CATEGORY_TH.get(i["category"], "")})' for n, i in enumerate(items, 1))
     garment = job.get('garmentName') or 'ชุดที่ลูกค้าอัปโหลด'
     prompt = f"""คุณคือสไตลิสต์แฟชั่นมืออาชีพ พูดไทยเป็นกันเองแต่สุภาพ
