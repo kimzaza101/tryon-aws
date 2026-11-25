@@ -70,6 +70,8 @@ nav {
   font-size: 1.35rem; font-weight: 700; color: var(--accent);
   min-height: 44px; display: inline-flex; align-items: center;
 }
+.logo img { height: 40px; width: auto; display: block; }
+@media (max-width: 380px) { .logo img { height: 32px; } }
 .nav-links { display: flex; gap: .25rem; }
 .nav-links a {
   min-height: 44px; padding: 0 .9rem;
