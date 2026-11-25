@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{app} - ร้านค้า</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/config.js"></script>
+  <script src="/js/ui.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="เมนูหลัก">
+      <a href="/" class="logo" data-app-name>TryOn</a>
+      <div class="nav-links">
+        <a href="/tryon.html">ลองชุด</a>
+        <a href="/shop.html" aria-current="page">ร้านค้า</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="page">
+    <h1 class="page-title">เพิ่มชุดของร้าน</h1>
+    <p class="page-lead">ชุดที่เพิ่มจะขึ้นหน้าร้านทันที ลูกค้ากดลองใส่ได้เลย</p>
+
+    <div class="notice" id="formNotice" role="status" hidden></div>
+
+    <form class="form-card" id="addItemForm" novalidate>
+      <div class="field">
+        <span>รูปชุด</span>
+        <label class="dropzone" id="imageZone">
+          <input type="file" name="image" id="imageFile" class="visually-hidden" accept="image/jpeg,image/png,image/webp">
+          <span class="dropzone-empty">
+            <span class="dropzone-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 0 1-8 0z"/></svg>
+            </span>
+            <strong>แตะเพื่อเลือกรูปชุด</strong><br>
+            <small>แนะนำรูปที่มีคนใส่ชุด เห็นทั้งตัวชุด</small>
+          </span>
+          <img class="preview" id="imagePreview" alt="รูปชุดที่เลือก">
+          <span class="dropzone-change" aria-hidden="true">เปลี่ยนรูป</span>
+        </label>
+      </div>
+
+      <div class="field">
+        <label for="name">ชื่อชุด</label>
+        <input type="text" id="name" name="name" maxlength="80" autocomplete="off">
+      </div>
+
+      <fieldset class="chips">
+        <legend>ประเภท</legend>
+        <label class="chip"><input type="radio" name="category" value="top"><span>เสื้อ</span></label>
+        <label class="chip"><input type="radio" name="category" value="bottom"><span>กางเกง/กระโปรง</span></label>
+        <label class="chip"><input type="radio" name="category" value="one-piece"><span>ชุดเดรส</span></label>
+      </fieldset>
+
+      <div class="field">
+        <label for="price">ราคา (บาท)</label>
+        <input type="number" id="price" name="price" min="0" step="1" inputmode="numeric">
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block" id="addBtn">เพิ่มชุด</button>
+    </form>
+
+    <div class="section-head"><h2>ชุดทั้งหมดในร้าน</h2></div>
+    <div class="item-grid" id="itemGrid" aria-busy="true"></div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const form = $('addItemForm');
+
+    function notice(kind, msg) {
+      const el = $('formNotice');
+      el.className = 'notice ' + kind;
+      el.textContent = msg;
+      el.hidden = false;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    $('imageFile').addEventListener('change', () => {
+      const file = $('imageFile').files[0];
+      if (!file) return;
+      $('imagePreview').src = URL.createObjectURL(file);
+      $('imageZone').classList.add('has-file');
+    });
+
+    async function loadItems() {
+      const grid = $('itemGrid');
+      try {
+        const items = await (await fetch('/api/items')).json();
+        grid.innerHTML = items.length ? items.map((item) => `
+          <a class="item-card" href="/tryon.html?itemId=${encodeURIComponent(item.id)}">
+            <img src="${esc(item.imageUrl)}" alt="${esc(item.name)}" loading="lazy">
+            <div class="item-info">
+              <h3>${esc(item.name)}</h3>
+              <div class="item-meta"><span>${esc(CATEGORY_LABEL[item.category] || '')}</span><span class="item-price">${formatPrice(item.price)}</span></div>
+            </div>
+          </a>`).join('') : '<p class="empty">ยังไม่มีชุด เพิ่มชุดแรกได้จากฟอร์มด้านบน</p>';
+      } catch {
+        grid.innerHTML = '<p class="empty">โหลดรายการชุดไม่สำเร็จ ลองรีเฟรชหน้านี้</p>';
+      } finally {
+        grid.removeAttribute('aria-busy');
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      if (!$('imageFile').files[0]) return notice('error', 'เลือกรูปชุดก่อน');
+      if (!String(data.get('name') || '').trim()) { $('name').focus(); return notice('error', 'ใส่ชื่อชุด'); }
+      if (!data.get('category')) return notice('error', 'เลือกประเภทของชุด');
+      if (data.get('price') === '' || Number(data.get('price')) < 0) { $('price').focus(); return notice('error', 'ใส่ราคาเป็นตัวเลข 0 ขึ้นไป'); }
+
+      $('addBtn').disabled = true;
+      $('addBtn').textContent = 'กำลังเพิ่ม...';
+      try {
+        const res = await fetch('/api/items', { method: 'POST', body: data });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'เพิ่มชุดไม่สำเร็จ');
+        form.reset();
+        $('imageZone').classList.remove('has-file');
+        notice('success', `เพิ่ม "${body.name}" แล้ว ลูกค้าลองใส่ได้ทันที`);
+        loadItems();
+      } catch (err) {
+        notice('error', err.message === 'Failed to fetch' ? 'เชื่อมต่อไม่ได้ ลองอีกครั้ง' : err.message);
+      } finally {
+        $('addBtn').disabled = false;
+        $('addBtn').textContent = 'เพิ่มชุด';
+      }
+    });
+
+    loadItems();
+  </script>
+</body>
+</html>

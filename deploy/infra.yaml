@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: TryOn - one S3 bucket for images, catalog and try-on jobs. AWS Academy here allows no IAM, SQS or DynamoDB creation.
+
+Resources:
+  ImagesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'tryon-images-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      # Customer photos and results are deleted after 1 day. Shop catalog images (item/) stay.
+      LifecycleConfiguration:
+        Rules:
+          - { Id: person-1d,  Status: Enabled, Prefix: person/,  ExpirationInDays: 1 }
+          - { Id: garment-1d, Status: Enabled, Prefix: garment/, ExpirationInDays: 1 }
+          - { Id: result-1d,  Status: Enabled, Prefix: result/,  ExpirationInDays: 1 }
+          - { Id: jobs-1d,    Status: Enabled, Prefix: jobs/,    ExpirationInDays: 1 }
+          - { Id: queue-1d,   Status: Enabled, Prefix: queue/,   ExpirationInDays: 1 }
+
+
+Outputs:
+  Bucket:     { Value: !Ref ImagesBucket }

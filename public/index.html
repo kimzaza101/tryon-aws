@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{app} - ลองชุดออนไลน์</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/config.js"></script>
+  <script src="/js/ui.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="เมนูหลัก">
+      <a href="/" class="logo" data-app-name>TryOn</a>
+      <div class="nav-links">
+        <a href="/tryon.html">ลองชุด</a>
+        <a href="/shop.html">ร้านค้า</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>ลองชุด<em>ก่อนซื้อ</em></h1>
+        <p>อยากซื้อเสื้อผ้าให้คนพิเศษแต่ไม่แน่ใจว่าจะเหมาะไหม? ลองใส่ดูก่อนได้!</p>
+        <div class="hero-actions">
+          <a href="/tryon.html" class="btn btn-primary">ลองชุดเลย</a>
+          <a href="#catalog" class="btn btn-ghost">ดูชุดในร้าน</a>
+        </div>
+      </div>
+      <figure>
+        <div class="compare">
+          <img src="/img/demo-before.jpg" alt="รูปก่อนลองชุด: ผู้หญิงใส่เสื้อยืดสีขาวกับกางเกงดำ" width="600" height="804">
+          <img class="compare-after" src="/img/demo-after.jpg" alt="ผลลองชุดด้วย AI: คนเดิมใส่เดรสลายดอกไม้" width="600" height="804">
+          <span class="compare-label before">ก่อน</span>
+          <span class="compare-label after">หลัง</span>
+          <input type="range" min="0" max="100" value="50" aria-label="เลื่อนเพื่อเทียบก่อนและหลัง">
+          <span class="compare-handle" aria-hidden="true"></span>
+        </div>
+        <figcaption class="hero-caption">ลากเพื่อเทียบ · ภาพจริงจากระบบ</figcaption>
+      </figure>
+    </section>
+
+    <section class="section" id="catalog" aria-labelledby="catalog-title">
+      <div class="section-head">
+        <h2 id="catalog-title">สินค้าในร้าน</h2>
+        <a href="/tryon.html">อัปรูปชุดเอง</a>
+      </div>
+      <div class="item-grid" id="itemGrid" aria-busy="true"></div>
+    </section>
+
+    <section class="for-shops" aria-labelledby="shops-title">
+      <div class="for-shops-inner">
+        <div>
+          <h2 id="shops-title">สำหรับร้านเสื้อผ้าและร้านเช่าชุด</h2>
+          <p>ลงรูปชุดของร้าน แล้วให้ลูกค้าลองใส่ออนไลน์ได้ทันที</p>
+        </div>
+        <a href="/shop.html" class="btn">เพิ่มชุดของร้าน</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    async function loadItems() {
+      const grid = document.getElementById('itemGrid');
+      try {
+        const res = await fetch('/api/items');
+        const items = await res.json();
+        if (!items.length) { grid.innerHTML = '<p class="empty">ยังไม่มีชุดในร้าน</p>'; return; }
+        grid.innerHTML = items.map(item => `
+          <a href="/tryon.html?itemId=${encodeURIComponent(item.id)}" class="item-card">
+            <img src="${esc(item.imageUrl)}" alt="${esc(item.name)}" loading="lazy">
+            <div class="item-info">
+              <h3>${esc(item.name)}</h3>
+              <div class="item-meta"><span>${esc(CATEGORY_LABEL[item.category] || '')}</span><span class="item-price">${formatPrice(item.price)}</span></div>
+            </div>
+          </a>`).join('');
+      } catch (e) {
+        grid.innerHTML = '<p class="empty">โหลดรายการชุดไม่สำเร็จ ลองรีเฟรชหน้านี้</p>';
+      } finally {
+        grid.removeAttribute('aria-busy');
+      }
+    }
+    loadItems();
+  </script>
+</body>
+</html>

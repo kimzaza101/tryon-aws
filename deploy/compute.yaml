@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: TryOn - one EC2 web server (Node.js on port 80) using LabInstanceProfile to reach the S3 bucket.
+
+Parameters:
+  Bucket:
+    Type: String
+    Default: tryon-images-837550402237
+  AppKey:
+    Type: String
+    Default: deploy/app.zip
+    Description: S3 key of the packaged app (deploy/package.ps1 or the README command uploads it)
+  SshCidr:
+    Type: String
+    Description: Your public IP as x.x.x.x/32 (SSH is closed to everyone else)
+  LatestAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  WebSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: TryOn web - HTTP from anywhere, SSH from the owner only
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshCidr }
+
+  WebServer:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmi
+      InstanceType: t3.small
+      KeyName: vockey
+      IamInstanceProfile: LabInstanceProfile
+      SecurityGroupIds: [!GetAtt WebSg.GroupId]
+      Tags: [{ Key: Name, Value: TryOn-Web }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          exec > /var/log/tryon-setup.log 2>&1
+          dnf install -y nodejs22 unzip
+          mkdir -p /opt/tryon
+          aws s3 cp s3://${Bucket}/${AppKey} /tmp/app.zip --region ${AWS::Region}
+          unzip -o /tmp/app.zip -d /opt/tryon
+          cd /opt/tryon && npm-22 ci --omit=dev || npm ci --omit=dev
+          chown -R ec2-user:ec2-user /opt/tryon
+          NODE=$(command -v node-22 || command -v node)
+          cat > /etc/systemd/system/tryon.service <<EOF
+          [Unit]
+          Description=TryOn web
+          After=network-online.target
+          [Service]
+          User=ec2-user
+          WorkingDirectory=/opt/tryon
+          Environment=STORE=aws BUCKET=${Bucket} AWS_REGION=${AWS::Region} PORT=80 NODE_ENV=production
+          AmbientCapabilities=CAP_NET_BIND_SERVICE
+          ExecStart=$NODE server.js
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable --now tryon
+          touch /opt/tryon/.ready
+
+Outputs:
+  WebUrl:     { Value: !Sub 'http://${WebServer.PublicIp}/' }
+  InstanceId: { Value: !Ref WebServer }
